@@ -1,0 +1,9 @@
+.env
+data.sqlite
+__pycache__/
+*.pyc
+.pytest_cache/
+venv/
+.venv/
+.env.save
+.DS_Store
