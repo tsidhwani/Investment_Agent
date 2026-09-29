@@ -1,0 +1,55 @@
+name: Daily trading run
+
+# ~4:30pm ET on market weekdays. GitHub Actions cron is UTC only and does not
+# shift for US daylight saving, so this is pinned to EST (UTC-5, the winter
+# offset) and will run ~3:30pm ET during EDT (roughly mid-March to early
+# November). Good enough for a paper-trading learning project; a production
+# system would use a DST-aware scheduler instead.
+on:
+  schedule:
+    - cron: "30 21 * * 1-5"
+  workflow_dispatch: {}  # manual trigger, e.g. for a failure drill
+
+permissions:
+  contents: write   # commit the daily report + audit DB
+  issues: write      # open an issue when Guardian escalates
+
+concurrency:
+  group: daily-trading-run
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Configure git identity for agent-driven commits
+        run: |
+          git config user.name "agentic-trader bot"
+          git config user.email "actions@users.noreply.github.com"
+
+      - name: Run orchestrator (autonomous mode, bounded by deterministic guardrails + Guardian)
+        env:
+          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
+          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python run.py --tickers SPY QQQ --mode autonomous --commit-report
+
+      - name: Commit audit DB (report is already committed by the reporter agent)
+        run: |
+          git add data.sqlite
+          git diff --cached --quiet || git commit -m "Audit DB update $(date -u +%F)"
+
+      - name: Push
+        run: git push
