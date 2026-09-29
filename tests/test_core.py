@@ -101,13 +101,17 @@ def test_guardrail_blocks_zero_equity():
 # ---------------- analyst output validation ----------------
 
 def test_analyst_parse_valid():
-    obj = _parse('{"summary": "s", "confidence_notes": "c", "anomalies": []}')
+    obj = _parse('{"summary": "s", "confidence_notes": "c", "anomalies": [], "tension": null}')
     assert obj["anomalies"] == []
+    assert obj["tension"] is None
 
 
 def test_analyst_parse_strips_fences():
-    obj = _parse('```json\n{"summary": "s", "confidence_notes": "c", "anomalies": ["x"]}\n```')
+    obj = _parse(
+        '```json\n{"summary": "s", "confidence_notes": "c", "anomalies": ["x"], "tension": "t"}\n```'
+    )
     assert obj["anomalies"] == ["x"]
+    assert obj["tension"] == "t"
 
 
 def test_analyst_parse_rejects_wrong_keys():
@@ -118,3 +122,8 @@ def test_analyst_parse_rejects_wrong_keys():
 def test_analyst_parse_rejects_non_json():
     with pytest.raises(AnalystError):
         _parse("I think you should buy!")
+
+
+def test_analyst_parse_rejects_bad_tension_type():
+    with pytest.raises(AnalystError):
+        _parse('{"summary": "s", "confidence_notes": "c", "anomalies": [], "tension": 5}')
